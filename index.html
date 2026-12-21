@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050605">
+<title>GALLERY.</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23050605'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%2322e06b'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="progress"></div>
+<div id="scrim"></div>
+<nav id="rail" aria-label="메뉴"></nav>
+<header id="top">
+  <div class="t-norm">
+    <button class="ib only-m" data-top="menu" aria-label="메뉴"></button>
+    <div class="sp"></div>
+    <label class="search"><span class="s-ic"></span><input id="q" type="search" placeholder="이름 · 태그 · 2026.12 · 앨범" autocomplete="off"></label>
+    <button class="ib" data-top="select" title="선택"></button>
+    <button class="ib" data-top="upload" title="업로드"></button>
+    <button class="ib" data-top="more" title="더보기"></button>
+  </div>
+  <div class="t-sel">
+    <button class="ib" data-top="cancel" aria-label="선택 취소"></button>
+    <b id="selN">0</b><span class="mono sel-l">SELECTED</span>
+    <div class="sp"></div>
+    <button class="chip" data-top="all">전체 선택</button>
+  </div>
+</header>
+<main id="main"></main>
+<div id="selbar"></div>
+<nav id="bnav"></nav>
+<div id="viewer" class="off"></div>
+<div id="modal-root"></div>
+<div id="toast"></div>
+<div id="drop"><div><b>DROP TO ARCHIVE</b><span class="mono">사진 · 동영상 · 백업 ZIP</span></div></div>
+<input type="file" id="file" multiple accept="image/*,video/*,.heic,.heif,.zip" hidden>
+<input type="file" id="zipfile" accept=".zip,application/zip" hidden>
+<noscript><p style="padding:40px;color:#fff">JavaScript가 필요해요.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>
