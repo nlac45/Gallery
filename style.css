@@ -259,7 +259,7 @@ body.dragging #drop{display:grid}
 #viewer{position:fixed;inset:0;z-index:70;background:#000;overflow:hidden}
 #viewer.off{display:none}
 .v-stage{position:absolute;inset:0;overflow:hidden;touch-action:none;transition:right .3s,bottom .3s}
-.v-media{position:absolute;inset:0;display:grid;place-items:center}
+.v-media{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .v-media>*{max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;transform-origin:center;animation:vin .22s ease;will-change:transform}
 .v-media>video{position:absolute;left:0;right:0;top:70px;bottom:150px;width:100%;height:calc(100% - 220px);max-height:none;background:#000;transition:top .25s,bottom .25s,height .25s}
 #viewer.chrome-off .v-media>video{top:0;bottom:0;height:100%}

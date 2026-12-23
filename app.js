@@ -100,7 +100,7 @@ const S = {
   route: { view: 'photos', id: null }, list: [], groups: new Map(),
   selecting: false, sel: new Set(), lastSel: null, suppressAt: 0,
   cols: LS.get('cols', innerWidth < 760 ? 4 : 6), sort: LS.get('sort', 'date-desc'),
-  unlocked: false, edit: false, loading: true, layout: LS.get('layout', 'ratio'),
+  unlocked: false, edit: false, loading: true, layout: LS.get('layout', 'square'),
   settings: (() => { const s = LS.get('settings', {}); return { ...DEFAULT_SETTINGS, ...s, gh: { ...DEFAULT_SETTINGS.gh, ...(s.gh || {}) } }; })(),
 };
 const DEF_ITEM = { name: 'untitled', type: 'image', mime: '', size: 0, w: 0, h: 0, duration: 0, date: 0, origDate: 0, addedAt: 0, fav: false, caption: '', tags: [], albums: [], hidden: false, deletedAt: null, rot: 0, thumb: null, remote: null, remoteThumb: null, published: false, updatedAt: 0, syncedAt: 0 };
