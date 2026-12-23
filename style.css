@@ -121,6 +121,12 @@ body.selecting .grp-chk{display:grid}
 /* tiles */
 .tile{position:relative;aspect-ratio:1;background:#0c110d;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .tile img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s ease;-webkit-user-drag:none;pointer-events:none}
+/* original-ratio layout (justified rows) */
+.grid.ratio{display:flex;flex-wrap:wrap;--rowh:calc((100vw - var(--rail) - 64px) / var(--cols))}
+.grid.ratio::after{content:"";flex-grow:999999}
+.grid.ratio .tile{aspect-ratio:var(--r);flex:var(--r) 1 calc(var(--r) * var(--rowh));max-height:calc(var(--rowh) * 1.6);min-width:0}
+.tile.turned img{position:absolute;left:50%;top:50%;width:calc(100% / var(--r));height:calc(100% * var(--r));translate:-50% -50%}
+.grid:not(.ratio) .tile.turned img{width:100%;height:100%}
 .tile::after{content:"";position:absolute;inset:0;pointer-events:none;transition:box-shadow .15s}
 .tile:hover::after{box-shadow:inset 0 0 0 2px var(--g)}
 .noimg{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;color:var(--mu);background:repeating-linear-gradient(45deg,#0b100c 0 6px,#0e140f 6px 12px)}
@@ -301,6 +307,20 @@ body.v-open #toast{left:50%;bottom:150px}
 .vi-dl dt{font-family:var(--fm);font-size:10.5px;letter-spacing:.14em;color:var(--mu);padding-top:2px}
 .vi-dl dd{color:#cfd9d2;word-break:break-all}
 .ok{color:var(--g)}
+
+/* ---------- entry lock ---------- */
+body.booting>#rail,body.booting>#top,body.booting>#main,body.booting>#bnav{visibility:hidden}
+#gate{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:20px;background:radial-gradient(900px 500px at 50% 0%,rgba(34,224,107,.08),transparent 60%),var(--bg);transition:opacity .35s}
+#gate.out{opacity:0;pointer-events:none}
+.gate-box{display:flex;flex-direction:column;align-items:center;gap:18px;width:min(420px,100%);text-align:center}
+.gate-box .h-title{font-size:clamp(48px,14vw,84px);white-space:nowrap}
+.gate-tag{font-size:11px;color:var(--g)}
+.gate-box form{display:flex;gap:8px;width:100%;margin-top:14px}
+.gate-box input{text-align:center;letter-spacing:.3em;font-family:var(--fm);height:46px}
+.gate-box .btn{height:46px}
+.gate-msg{font-size:11px;color:var(--mu);min-height:16px}
+.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 
 /* ---------- view-only (visitors) ---------- */
 body.viewonly [data-top=select],body.viewonly [data-top=upload],body.viewonly .tile .chk,body.viewonly #selbar,body.viewonly [data-v=info],body.viewonly .v-acts{display:none!important}

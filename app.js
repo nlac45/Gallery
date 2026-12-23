@@ -31,6 +31,29 @@ const isMedia = f => /^(image|video)\//.test(f.type) || isMediaName(f.name);
 const extOf = it => { const e = extName(it.name); if (e) return e === 'jpeg' ? 'jpg' : e; const m = Object.entries(MIME).find(([, v]) => v === it.mime); return m ? m[0] : 'bin'; };
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 async function sha256(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('gallery:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+const toHex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const fromHex = h => new Uint8Array((h.match(/../g) || []).map(x => parseInt(x, 16)));
+async function pbkdf(pw, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return toHex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: fromHex(salt), iterations: 150000, hash: 'SHA-256' }, k, 256));
+}
+async function makeLock(pw) { const salt = toHex(crypto.getRandomValues(new Uint8Array(16))); return { v: 1, salt, hash: await pbkdf(pw, salt) }; }
+function gate(lock) {
+  return new Promise(res => {
+    const g = document.createElement('div'); g.id = 'gate';
+    g.innerHTML = `<div class="gate-box"><span class="mono gate-tag">ACCESS · RESTRICTED</span><h1 class="h-title">${esc(S.settings.title || 'GALLERY')}<i class="dot"></i></h1>${S.settings.note ? `<span class="h-note">${esc(S.settings.note)}</span>` : ''}
+      <form id="gate-f"><input type="password" id="gate-pw" placeholder="비밀번호" autocomplete="current-password" aria-label="비밀번호"><button class="btn primary">입장</button></form><p class="mono gate-msg" id="gate-msg">ENTER PASSWORD</p></div>`;
+    document.body.append(g);
+    const pw = $('#gate-pw', g), msg = $('#gate-msg', g);
+    $('#gate-f', g).onsubmit = async e => {
+      e.preventDefault(); if (!pw.value) return;
+      msg.textContent = 'CHECKING…';
+      if (await pbkdf(pw.value, lock.salt) === lock.hash) { LS.set('gate', lock.hash); g.classList.add('out'); setTimeout(() => g.remove(), 350); res(); }
+      else { msg.textContent = '비밀번호가 맞지 않아요'; pw.value = ''; g.querySelector('.gate-box').classList.remove('shake'); void g.offsetWidth; g.querySelector('.gate-box').classList.add('shake'); pw.focus(); }
+    };
+    setTimeout(() => pw.focus(), 60);
+  });
+}
 function saveBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
 
 const LS = {
@@ -77,7 +100,7 @@ const S = {
   route: { view: 'photos', id: null }, list: [], groups: new Map(),
   selecting: false, sel: new Set(), lastSel: null, suppressAt: 0,
   cols: LS.get('cols', innerWidth < 760 ? 4 : 6), sort: LS.get('sort', 'date-desc'),
-  unlocked: false, edit: false, loading: true,
+  unlocked: false, edit: false, loading: true, layout: LS.get('layout', 'ratio'),
   settings: (() => { const s = LS.get('settings', {}); return { ...DEFAULT_SETTINGS, ...s, gh: { ...DEFAULT_SETTINGS.gh, ...(s.gh || {}) } }; })(),
 };
 const DEF_ITEM = { name: 'untitled', type: 'image', mime: '', size: 0, w: 0, h: 0, duration: 0, date: 0, origDate: 0, addedAt: 0, fav: false, caption: '', tags: [], albums: [], hidden: false, deletedAt: null, rot: 0, thumb: null, remote: null, remoteThumb: null, published: false, updatedAt: 0, syncedAt: 0 };
@@ -378,7 +401,7 @@ async function exportBackup(publicOnly) {
   const used = new Set(out.flatMap(e => e.albums));
   const albums = [...S.albums.values()].filter(a => !publicOnly || used.has(a.id)).map(albumEntry);
   if (publicOnly) { const ok = new Set(albums.map(a => a.id)); out.forEach(e => e.albums = e.albums.filter(id => ok.has(id))); }
-  const manifest = { version: 1, updatedAt: Date.now(), site: { title: S.settings.title, archive: S.settings.archive, note: S.settings.note }, albums, items: out };
+  const manifest = { version: 1, updatedAt: Date.now(), site: { title: S.settings.title, archive: S.settings.archive, note: S.settings.note, lock: S.settings.siteLock || null }, albums, items: out };
   entries.unshift({ name: 'gallery.json', data: JSON.stringify(manifest, null, 1) });
   toast('ZIP 만드는 중…', 0);
   saveBlob(await makeZip(entries), `${publicOnly ? 'gallery-web' : 'gallery-backup'}-${stamp()}.zip`);
@@ -629,9 +652,14 @@ async function updateStorage(cached) {
 function headHTML(title, crumb, stats, actions = '', ko = false) {
   return `<section class="head"><div class="head-row"><h1 class="h-title${ko ? ' ko' : ''}">${esc(title)}<i class="dot"></i></h1><div class="h-meta mono">${crumb}${stats ? ' · ' + stats : ''}</div>${S.settings.note ? `<span class="h-note">${esc(S.settings.note)}</span>` : ''}</div>${actions ? `<div class="h-actions">${actions}</div>` : ''}</section>`;
 }
+function tileRatio(it) {
+  let r = it.w && it.h ? it.w / it.h : 1;
+  if ((it.rot || 0) % 180) r = 1 / r;
+  return clamp(r, .35, 3.2).toFixed(4);
+}
 function tileHTML(it) {
-  const src = thumbSrc(it);
-  return `<div class="tile${S.sel.has(it.id) ? ' sel' : ''}" data-id="${it.id}">` +
+  const src = thumbSrc(it), turned = (it.rot || 0) % 180 ? ' turned' : '';
+  return `<div class="tile${S.sel.has(it.id) ? ' sel' : ''}${turned}" data-id="${it.id}" style="--r:${tileRatio(it)}">` +
     (src ? `<img src="${src}" loading="lazy" decoding="async" alt=""${it.rot ? ` style="rotate:${it.rot}deg"` : ''}>` : `<span class="noimg mono">${esc(extOf(it))}</span>`) +
     `<span class="chk">${ICON.check}</span>` +
     (it.fav && !it.deletedAt ? `<span class="t-fav">${ICON.heartF}</span>` : '') +
@@ -677,7 +705,7 @@ function renderMedia() {
   groups.forEach(g => S.groups.set(String(g.key), g.items.map(i => i.id)));
   const stats = `${gf && groups.length ? groups.length + (mode === 'month' ? ' MONTHS · ' : ' DAYS · ') : ''}${list.length} FILES`;
   main.innerHTML = headHTML(title, crumb, stats, actions, isKo) + (list.length ? groups.map(g =>
-    `<section class="grp">${g.title ? `<div class="grp-h"><button class="grp-chk" data-grp="${g.key}" aria-label="이 날짜 전체 선택">${ICON.check}</button><h2 class="grp-t">${esc(g.title)}</h2><span class="grp-s mono">${g.sub} · ${g.items.length}</span></div>` : ''}<div class="grid">${g.items.map(tileHTML).join('')}</div></section>`).join('') : emptyHTML(r.view));
+    `<section class="grp">${g.title ? `<div class="grp-h"><button class="grp-chk" data-grp="${g.key}" aria-label="이 날짜 전체 선택">${ICON.check}</button><h2 class="grp-t">${esc(g.title)}</h2><span class="grp-s mono">${g.sub} · ${g.items.length}</span></div>` : ''}<div class="grid${S.layout === 'ratio' ? ' ratio' : ''}">${g.items.map(tileHTML).join('')}</div></section>`).join('') : emptyHTML(r.view));
 }
 function renderAlbums() {
   S.list = []; S.groups = new Map();
@@ -1023,6 +1051,7 @@ async function openSettings() {
   const body = `<div class="set">
   <section><h4 class="mono">// SITE</h4><div class="g2"><label class="fld"><span class="mono">TITLE</span><input id="st-title" value="${esc(s.title)}" maxlength="24"></label><label class="fld"><span class="mono">ARCHIVE NAME</span><input id="st-arch" value="${esc(s.archive)}" maxlength="30"></label></div><label class="fld"><span class="mono">NOTE · 제목 옆 작은 문구 (비우면 숨김)</span><input id="st-note" value="${esc(s.note)}" maxlength="40"></label></section>
   <section><h4 class="mono">// VIEW</h4><label class="fld"><span class="mono">GRID · <b id="st-cv">${S.cols}</b> COLUMNS · 9칸 이상은 월별로 묶여요</span><input type="range" min="2" max="12" id="st-cols" value="${S.cols}"></label></section>
+  <section><h4 class="mono">// ENTRY LOCK</h4><p class="hint">${s.siteLock ? '<b>입장 비밀번호가 걸려 있어요.</b> 사이트에 처음 들어올 때 비밀번호를 물어봐요. 한 번 맞히면 그 기기에서는 다시 묻지 않아요.' : '비밀번호를 걸면 사이트에 처음 들어올 때 잠금 화면이 떠요.'}<br>게시된 사진 파일 주소를 직접 아는 사람까지 막지는 못하는 간단한 잠금이에요.</p><div class="row"><button class="btn" data-s="gate">${ICON.lock}${s.siteLock ? '비밀번호 변경' : '입장 비밀번호 설정'}</button>${s.siteLock ? '<button class="btn" data-s="ungate">잠금 해제</button>' : ''}</div></section>
   <section><h4 class="mono">// LOCKED FOLDER</h4><p class="hint">${s.pinHash ? '<b>PIN이 설정되어 있어요.</b>' : 'PIN이 없으면 누구나 잠금 폴더를 열 수 있어요.'} 이 브라우저에만 적용되는 간단한 잠금이에요.</p><div class="row"><button class="btn" data-s="pin">${ICON.lock}${s.pinHash ? 'PIN 변경' : 'PIN 설정'}</button>${s.pinHash ? '<button class="btn" data-s="unpin">PIN 해제</button>' : ''}</div></section>
   <section><h4 class="mono">// BACKUP</h4><p class="hint">사진은 <b>이 브라우저 안(IndexedDB)</b>에 저장돼요. 브라우저 데이터를 지우거나 기기를 바꾸기 전에 백업하세요.<br>‘웹 게시용’은 숨김·휴지통을 뺀 ZIP이라, 압축을 풀어 저장소에 올리면 그대로 공개 갤러리가 돼요.</p><div class="row"><button class="btn" data-s="export">${ICON.box}전체 백업</button><button class="btn" data-s="export-web">${ICON.globe}웹 게시용 ZIP</button><button class="btn" data-s="import">${ICON.upload}백업 가져오기</button></div></section>
   <section><h4 class="mono">// GITHUB PUBLISH</h4><p class="hint">선택한 사진을 저장소의 <b>media/</b> 폴더와 <b>gallery.json</b>에 올려서 사이트 방문자 누구나 볼 수 있게 해요. 토큰은 이 기기에만 저장돼요.<br>Fine-grained token → 이 저장소만 선택 → <b>Contents: Read and write</b></p>
@@ -1044,6 +1073,20 @@ async function openSettings() {
         const b = e.target.closest('[data-s]'); if (!b) return;
         collect(w);
         const k = b.dataset.s;
+        if (k === 'gate' || k === 'ungate') {
+          let lock = null;
+          if (k === 'gate') {
+            const p1 = await promptBox('입장 비밀번호', '새 비밀번호 (4자 이상)', '', 'ENTRY LOCK', 'password'); if (p1 == null) return;
+            if (p1.length < 4) return toast('4자 이상 입력하세요');
+            const p2 = await promptBox('한 번 더 입력', '비밀번호 확인', '', 'ENTRY LOCK', 'password'); if (p2 == null) return;
+            if (p1 !== p2) return toast('두 비밀번호가 달라요');
+            lock = await makeLock(p1); LS.set('gate', lock.hash);
+          }
+          s.siteLock = lock; LS.set('settings', s); done('ok');
+          if (s.gh.token) { toast(lock ? '비밀번호 설정 · 사이트에 적용하는 중…' : '잠금 해제 · 사이트에 적용하는 중…', 0); publish([], 'publish'); }
+          else toast(lock ? '비밀번호를 설정했어요 · 게시하면 방문자에게 적용돼요' : '잠금을 해제했어요', 5000);
+          return;
+        }
         if (k === 'pin') { const p = await promptBox('PIN 설정', '숫자 4자리 이상', '', 'LOCK', 'password'); if (p && p.length >= 4) { s.pinHash = await sha256(p); LS.set('settings', s); S.unlocked = true; toast('PIN을 설정했어요'); done('ok'); } else if (p != null) toast('4자리 이상 입력하세요'); }
         else if (k === 'unpin') { s.pinHash = ''; LS.set('settings', s); toast('PIN 해제'); done('ok'); }
         else if (k === 'viewmode') { LS.set('edit', false); S.edit = false; exitSelect(); done(null); toast('보기 전용 화면이에요 · 다시 관리하려면 주소에 ?admin', 6000); return; }
@@ -1147,7 +1190,7 @@ async function publish(ids, mode) {
     const used = new Set(items.flatMap(e => e.albums || []));
     const albums = new Map((data.albums || []).filter(a => used.has(a.id)).map(a => [a.id, a]));
     for (const a of S.albums.values()) if (used.has(a.id)) albums.set(a.id, albumEntry(a));
-    const out = { version: 1, updatedAt: Date.now(), site: { title: S.settings.title, archive: S.settings.archive, note: S.settings.note }, albums: [...albums.values()], items };
+    const out = { version: 1, updatedAt: Date.now(), site: { title: S.settings.title, archive: S.settings.archive, note: S.settings.note, lock: S.settings.siteLock || null }, albums: [...albums.values()], items };
     toast('GITHUB · gallery.json 저장 중…', 0);
     await ghPut('gallery.json', strB64(JSON.stringify(out, null, 1)), `gallery: update (${items.length} files)`, sha);
     for (const it of S.items.values()) if (it.published) { it.syncedAt = it.updatedAt; if (!changed.includes(it)) changed.push(it); }
@@ -1159,9 +1202,11 @@ async function publish(ids, mode) {
 }
 
 /* ---------------- remote gallery.json (public view) ---------------- */
-async function loadRemote() {
-  let j; try { const r = await fetch('gallery.json', { cache: 'no-cache' }); if (!r.ok) return false; j = await r.json(); } catch { return false; }
-  if (!j || !Array.isArray(j.items)) return false;
+async function fetchManifest() {
+  try { const r = await fetch('gallery.json', { cache: 'no-cache' }); if (!r.ok) return null; const j = await r.json(); return j && Array.isArray(j.items) ? j : null; } catch { return null; }
+}
+async function loadRemote(j) {
+  if (!j) return false;
   const ids = new Set(j.items.map(e => e.id));
   for (const it of [...S.items.values()]) if (it.fromRemote && !ids.has(it.id)) { S.items.delete(it.id); revokeThumb(it.id); await DB.del('items', it.id); }
   if (j.site && !LS.get('settings', null)) { S.settings.title = j.site.title || S.settings.title; S.settings.archive = j.site.archive || S.settings.archive; if (typeof j.site.note === 'string') S.settings.note = j.site.note; }
@@ -1225,6 +1270,7 @@ function moreMenu(anchor) {
   if (media && S.edit) items.push({ label: '선택', icon: ICON.select, fn: enterSelect });
   if (media) items.push({ label: '슬라이드쇼', icon: ICON.slides, fn: () => { if (S.list.length) { openViewer(S.list[0].id); toggleShow(); } } });
   items.push({ label: '그리드 크게', icon: ICON.zoomIn, fn: () => setCols(S.cols - 1) }, { label: '그리드 작게', icon: ICON.zoomOut, fn: () => setCols(S.cols + 1) });
+  if (media) items.push({ label: S.layout === 'ratio' ? '정사각형으로 보기' : '원본 비율로 보기', icon: ICON.grid, fn: () => { S.layout = S.layout === 'ratio' ? 'square' : 'ratio'; LS.set('layout', S.layout); render(); } });
   if (media && !['recent', 'trash'].includes(v)) { items.push('-', { head: 'SORT' }); for (const [k, [l]] of Object.entries(SORTS)) items.push({ label: l, on: S.sort === k, fn: () => { S.sort = k; LS.set('sort', k); render(); } }); }
   if (S.edit) items.push('-', { label: '새 앨범', icon: ICON.albumAdd, fn: ACT['new-album'] }, { label: '백업 내보내기', icon: ICON.box, fn: () => exportBackup(false) }, { label: '설정', icon: ICON.gear, fn: openSettings });
   popMenu(anchor, items);
@@ -1359,11 +1405,16 @@ async function init() {
     S.route = parseRoute();
     if (wantAdmin) setTimeout(() => toast('관리자 모드 · 이 기기에서만 켜져요', 4000), 300);
   }
+  const manifest = await fetchManifest();
+  if (manifest?.site && 'lock' in manifest.site && S.settings.siteLock === undefined) S.settings.siteLock = manifest.site.lock;
+  const lock = S.settings.siteLock;
+  if (lock?.hash && LS.get('gate', null) !== lock.hash) await gate(lock);
+  document.body.classList.remove('booting');
   const own = () => [...S.items.values()].some(it => !it.fromRemote) || !!S.settings.gh.token;
   const saved = LS.get('edit', null);
   S.edit = saved ?? own();
   render();
-  const found = await loadRemote();
+  const found = await loadRemote(manifest);
   S.loading = false;
   if (saved === null) S.edit = own() || !found;
   render();
