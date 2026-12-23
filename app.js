@@ -919,8 +919,9 @@ function vActs(it) {
 }
 function updateBars() {
   const it = cur(); if (!it) return;
-  $('#v-name').textContent = S.edit ? it.name : '';
-  $('#v-date').textContent = fmtLong(it.date) + (S.settings.note ? '  ·  ' + S.settings.note : '');
+  const d = new Date(it.date);
+  $('#v-name').textContent = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW_KO[d.getDay()]})`;
+  $('#v-date').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}` + (S.settings.note ? '  ·  ' + S.settings.note : '');
   $('#v-cnt').textContent = `${pad(V.i + 1, 3)} / ${pad(V.list.length, 3)}`;
   $('#v-acts').innerHTML = vActs(it).map(([k, l, ic, d, on]) => `<button class="va${d ? ' danger' : ''}${on ? ' on' : ''}" data-va="${k}">${ICON[ic]}<span>${l}</span></button>`).join('');
   $('[data-v=prev]', viewer).disabled = V.i <= 0;
