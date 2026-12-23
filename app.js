@@ -637,7 +637,7 @@ function tileHTML(it) {
     (it.fav && !it.deletedAt ? `<span class="t-fav">${ICON.heartF}</span>` : '') +
     (it.type === 'video' ? `<span class="t-dur mono">${ICON.playF}${fmtDur(it.duration)}</span>` : '') +
     (it.deletedAt ? `<span class="t-dday mono">D-${daysLeft(it)}</span>` : '') +
-    (it.published && !it.deletedAt && !it.hidden ? `<span class="t-pub" title="게시됨">${ICON.globe}</span>` : '') + `</div>`;
+    `</div>`;
 }
 function emptyHTML(view) {
   const M = { photos: ['NO FILES', '아직 사진이 없어요.<br>업로드하거나 화면에 끌어다 놓으세요.', 1], favorites: ['NO FAVORITES', '하트를 눌러 즐겨찾기에 추가하세요.'], videos: ['NO VIDEOS', '동영상이 없어요.'], album: ['EMPTY FILE', '이 앨범은 비어 있어요.', 1], hidden: ['NO LOCKED FILES', '숨긴 항목이 여기에 보관돼요.'], trash: ['TRASH EMPTY', '삭제한 항목은 30일 동안 여기에 보관돼요.'], search: ['NO MATCH', '검색 결과가 없어요.'], recent: ['NO FILES', '최근 추가한 항목이 없어요.', 1], albums: ['NO ALBUMS', '아직 공개된 앨범이 없어요.'] };
@@ -909,7 +909,7 @@ async function showCurrent() {
 }
 function nav(d) { const n = V.i + d; if (n < 0 || n >= V.list.length) return; V.i = n; showCurrent(); }
 function vActs(it) {
-  if (!S.edit) return [...(navigator.share ? [['share', '공유', 'share']] : []), ['download', '저장', 'download']];
+  if (!S.edit) return [];
   if (it.deletedAt) return [['restore', '복원', 'restore'], ['purge', '영구 삭제', 'trash', 1]];
   const a = [['fav', '즐겨찾기', it.fav ? 'heartF' : 'heart', 0, it.fav], ['date', '날짜', 'cal'], ['rotate', '회전', 'rotate'], ['album', '앨범', 'albumAdd']];
   if (S.route.view === 'album') a.push(['cover', '커버로', 'photos']);
@@ -988,7 +988,7 @@ function removeCurrent() {
 }
 async function vAct(a) {
   const it = cur(); if (!it) return;
-  if (!S.edit && !['download', 'share'].includes(a)) return;
+  if (!S.edit) return;
   V.dirty = true;
   switch (a) {
     case 'fav': it.fav = !it.fav; await saveItem(it); updateBars(); if (!it.fav && S.route.view === 'favorites') removeCurrent(); break;
@@ -1290,6 +1290,9 @@ function bindEvents() {
   });
   main.addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) { clearTimeout(lp.t); lp = null; } });
   ['pointerup', 'pointercancel'].forEach(ev => main.addEventListener(ev, () => { if (lp) { clearTimeout(lp.t); lp = null; } }));
+  // visitors: no right-click / long-press "save image"
+  document.addEventListener('contextmenu', e => { if (!S.edit && e.target.closest?.('img')) e.preventDefault(); });
+  document.addEventListener('dragstart', e => { if (!S.edit && e.target.tagName === 'IMG') e.preventDefault(); });
   main.addEventListener('contextmenu', e => { const t = e.target.closest('.tile'); if (!t || !S.edit) return; e.preventDefault(); if (lpt === 'mouse') toggleSel(t.dataset.id); });
   // pinch / ctrl+wheel to change grid size
   let gp = null; const td = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -1346,11 +1349,15 @@ async function init() {
     S.tomb = new Set(tomb || []);
     await purgeOld();
   } catch (e) { console.error(e); toast('브라우저 저장소를 열 수 없어요 (사생활 보호 모드?)', 6000); }
-  const q = new URLSearchParams(location.search);
-  if (q.has('admin') || q.has('view')) {
-    LS.set('edit', q.has('admin'));
-    history.replaceState(null, '', location.pathname + location.hash);
-    if (q.has('admin')) setTimeout(() => toast('관리자 모드 · 이 기기에서만 켜져요', 4000), 300);
+  // ?admin / ?view — also accepted anywhere in the address (e.g. after #)
+  const href = location.search + location.hash;
+  const wantAdmin = /[?&#/]admin\b/.test(href), wantView = /[?&#/]view\b/.test(href);
+  if (wantAdmin || wantView) {
+    LS.set('edit', wantAdmin);
+    const h = location.hash.replace(/[?&]?(admin|view)\b.*$/, '').replace(/^#\/?(admin|view)$/, '');
+    history.replaceState(null, '', location.pathname + (h && h !== '#' ? h : ''));
+    S.route = parseRoute();
+    if (wantAdmin) setTimeout(() => toast('관리자 모드 · 이 기기에서만 켜져요', 4000), 300);
   }
   const own = () => [...S.items.values()].some(it => !it.fromRemote) || !!S.settings.gh.token;
   const saved = LS.get('edit', null);

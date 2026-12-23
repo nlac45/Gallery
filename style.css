@@ -303,7 +303,8 @@ body.v-open #toast{left:50%;bottom:150px}
 .ok{color:var(--g)}
 
 /* ---------- view-only (visitors) ---------- */
-body.viewonly [data-top=select],body.viewonly [data-top=upload],body.viewonly .tile .chk,body.viewonly #selbar,body.viewonly [data-v=info]{display:none!important}
+body.viewonly [data-top=select],body.viewonly [data-top=upload],body.viewonly .tile .chk,body.viewonly #selbar,body.viewonly [data-v=info],body.viewonly .v-acts{display:none!important}
+body.viewonly .v-media>img,body.viewonly .tile img,body.viewonly .card img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 
 /* ---------- responsive ---------- */
 @media (max-width:1100px){.search{width:220px}.search:focus-within{width:300px}}
